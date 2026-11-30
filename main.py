@@ -16,6 +16,7 @@ from importlib import import_module
 DATAPATH = os.environ["DATAPATH"]
 GDB = os.environ["GDB"]
 sScriptName = sys.argv[0]
+arcpy.env.workspace = GDB
 
 if not DATAPATH or not os.path.isdir(DATAPATH):
     raise FileNotFoundError("DATAPATH is missing or invalid")
@@ -23,29 +24,88 @@ if not DATAPATH or not os.path.isdir(DATAPATH):
 if not GDB or not arcpy.Exists(GDB):
     raise FileNotFoundError("GDB is missing or does not exist")
 
+dictDataAPISources = {
+    "Hurricane_Evacuation_Centers_20261122.geojson": "https://data.cityofnewyork.us/resource/p5md-weyf.geojson",
+    "Hurricane_Evacuation_Zones_20261121.geojson": "https://data.cityofnewyork.us/resource/epne-qv9x.geojson",
+    "New_York_City's_Flood_Vulnerability_Index_20261122.geojson": "https://data.cityofnewyork.us/resource/mrjc-v9pm.geojson",
+    "FloodNetMetadata.geojson": "https://data.cityofnewyork.us/resource/kb2e-tjy3.geojson",
+    "FloodNetData.csv": "https://data.cityofnewyork.us/resource/aq7i-eu5q.csv",
+}
+
+NYCEM_DATASETS = [
+    ("FloodNetMetadata.geojson", "FloodNetMetadata", "POINT", ("FloodNetMetadata",)),
+    (
+        "FloodNetData.csv",
+        "FloodNet_Street_Flooding_Events",
+        None,
+        ("FloodNetData", "FloodNet_Street_Flooding_Events"),
+    ),
+    (
+        "Hurricane_Evacuation_Centers_20261122.geojson",
+        "Evacuation_Centers",
+        "POINT",
+        ("Hurricane_Evacuation_Centers",),
+    ),
+    (
+        "Hurricane_Evacuation_Zones_20261121.geojson",
+        "Evacuation_Zones",
+        "POLYGON",
+        ("Hurricane_Evacuation_Zones",),
+    ),
+    (
+        "New_York_City's_Flood_Vulnerability_Index_20261122.geojson",
+        "Flood_Vulnerability_Index",
+        "POLYGON",
+        ("Flood_Vulnerability_Index",),
+    ),
+]
+
+
+def NormalizeName(value):
+    return re.sub(r"[^a-z0-9]", "", value.lower())
+
+
 def InitiateProcess():
     """
-    Initiates the FloodWatchNYC process by downloading and processing census data.
+    Ensures NYCEM source files and their geodatabase datasets are present.
     """
     try: 
-        logger.SetupLogging("Starting the FloodWatchNYC process")
+        logger.SetupLogging("""############### Starting the FloodWatchNYC process ###############\n""")
         census_module = import_module("scripts.04_download_census")
         prepare_datasets_module = import_module("scripts.06_prepare_datasets")
+        nycem_module = import_module("scripts.03_download_nycem")
+        flood_analysis_module = import_module("analysis.FloodNetAnalysis")
+        listAvailableSourceFiles = []
+        for root, _, files in os.walk(DATAPATH):
+            for file in files:
+                if file.lower().endswith((".geojson", ".csv")):
+                    listAvailableSourceFiles.append(os.path.join(root, file))
+        for file_name, dataset_name, geometry_type, name_aliases in NYCEM_DATASETS:
+            matching_sources = [path for path in listAvailableSourceFiles if any(NormalizeName(alias) in NormalizeName(os.path.basename(path)) for alias in name_aliases)]
+            exact_source = next((path for path in matching_sources if os.path.basename(path).lower() == file_name.lower()),None)
+            sFilePath = exact_source or (max(matching_sources, key=os.path.getmtime) if matching_sources else os.path.join(DATAPATH, "raw", "nycem", file_name))
+            sGDBDatasetPath = os.path.join(GDB, dataset_name)
+            source_exists = os.path.isfile(sFilePath)
+            dataset_exists = arcpy.Exists(sGDBDatasetPath)
+            if source_exists and dataset_exists:
+                logger.SetupLogging(f"\t\t{dataset_name}: source file and geodatabase dataset already exist; skipping.")
+                continue
+            logger.SetupLogging(f"\t\t{dataset_name}: "f"source file {'exists' if source_exists else 'is missing'}; "f"geodatabase dataset {'exists' if dataset_exists else 'is missing'}.")
+            nycem_module.ExtractNYCEMData(sFilePath, dataset_name, dictDataAPISources[file_name], geometry_type,)
+            if not os.path.isfile(sFilePath):
+                raise FileNotFoundError(f"NYCEM source file was not created: {sFilePath}")
+            if not arcpy.Exists(sGDBDatasetPath):
+                raise RuntimeError(f"NYCEM geodatabase dataset was not created: {sGDBDatasetPath}")
+        logger.SetupLogging("All NYCEM source files and geodatabase datasets are present.")
         census_module.DownloadCensusData()
         prepare_datasets_module.ProcessCensusData()
-        # for root, dirs, files in os.walk(arcpy.env.workspace):
-        #         for dir in dirs:
-        #             if dir.startswith("scripts"):
-        #                 script_path = os.path.join(root, dir)
-        #                 sys.path.append(script_path)
-        #                 for script_file in glob.glob(os.path.join(script_path, "*.py")):
-        #                     script_name = os.path.splitext(os.path.basename(script_file))[0]
-        #                     if script_name != "04_download_census":
-        #                         module = import_module(f"scripts.{script_name}")
-        #                         if hasattr(module, "ProcessCensusData"):
-        #                             module.ProcessCensusData()
-
-        logger.SetupLogging("Finished the FloodWatchNYC process")
+        prepare_datasets_module.MosaicElevationData()
+        prepare_datasets_module.ProcessEvacuationZones()
+        prepare_datasets_module.ProcessFloodHazardLayer()
+        prepare_datasets_module.JoinFloodNetData()
+        flood_analysis_module.Calculate75thPercentileFloodNet()
+        flood_analysis_module.FloodNetSpatialKriging()
+        logger.SetupLogging("############### Finished the FloodWatchNYC process ###############")
     except Exception as e:
         logger.SetupLogging(f"\t ERROR: {e}")
         raise

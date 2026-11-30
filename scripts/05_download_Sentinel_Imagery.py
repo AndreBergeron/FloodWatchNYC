@@ -12,7 +12,6 @@ import requests
 from pathlib import Path
 import logger
 
-CENSUS_DATA_PATH = os.environ["CENSUS_DATA_PATH"]
 GDB = os.environ["GDB"]
 sScriptName = sys.argv[0]
 
