@@ -13,3 +13,4 @@ Census Bureau:
 
 FEMA:
 - Flood hazard zones: https://msc.fema.gov/portal/availabilitySearch?addcommunity=360497&communityName=NEW%20YORK,%20CITY%20OF#searchresultsanchor 
+- NYC Building footprints: "https://gis.fema.gov/USA_STRUCTURES/Zipped/NY_Structures_20260913.zip" 

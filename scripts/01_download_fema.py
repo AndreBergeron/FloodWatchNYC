@@ -1,5 +1,6 @@
 import sys
 import os
+import io
 import uuid
 import glob
 import re
@@ -13,19 +14,23 @@ import logger
 import json
 import time
 from pathlib import Path
+import zipfile
+import tempfile
 
 import requests
-CENSUS_DATA_PATH = os.environ["CENSUS_DATA_PATH"]
+DATAPATH = os.environ["DATAPATH"]
 GDB = os.environ["GDB"]
 sScriptName = sys.argv[0]
 
 arcpy.env.workspace = os.getcwd()
+arcpy.management.ClearWorkspaceCache()
 arcpy.env.overwriteOutput = True
 arcpy.env.outputCoordinateSystem = arcpy.SpatialReference(4326)
 
 """Download FEMA NFHL Flood Hazard Zones (layer 28) for NYC via the REST service."""
 
 LAYER_URL = "https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer/28"
+FEMAPATH = Path("data/raw/fema")
 
 # (xmin, ymin, xmax, ymax) in WGS84 longitude/latitude
 NYC_BBOX = (-74.30, 40.47, -73.68, 40.93)
@@ -99,10 +104,37 @@ def download_flood_zones(bbox, out_path, max_pages=None):
     print(f"Saved {len(features)} features -> {out_path}")
     return len(features)
 
+def DownloadBuildingFootprints():
+    sDataUrl = "https://gis.fema.gov/USA_STRUCTURES/Zipped/NY_Structures_20260913.zip"
+    sZipPath =  FEMAPATH / Path(sDataUrl).name          
+    sExtractDir = FEMAPATH / sZipPath.stem  
+    try:
+        if not sZipPath.exists():
+            sTempPath = sZipPath.with_suffix(".part")
+            with requests.get(sDataUrl, stream=True, timeout=60) as r:
+                r.raise_for_status()
+                with open(sTempPath, "wb") as f:
+                    for chunk in r.iter_content(chunk_size=1 << 20):
+                        f.write(chunk)
+            sTempPath.rename(sZipPath)
+        else:
+            print(f"Using cached {sZipPath}")
+        if not sExtractDir.exists():
+            with zipfile.ZipFile(sZipPath) as zf:
+                zf.extractall(sExtractDir)
+        src_gdb = glob.glob(str(sExtractDir / "**" / "*.gdb"), recursive=True)[0]
+        arcpy.env.workspace = src_gdb
+        for fc in arcpy.ListFeatureClasses():
+            out_fc = os.path.join(GDB, fc)
+            arcpy.conversion.ExportFeatures(fc, out_fc)
+            print(f"Copied {fc} -> {out_fc}")
+        arcpy.env.workspace = os.getcwd()
+    except Exception as e:
+        logger.SetupLogging("error: {}".format(e))
 
 if __name__ == "__main__":
     # STEP 1: run this alone first.
-    download_flood_zones(TEST_BBOX, r"C:\fw\fema_test.geojson", max_pages=2)
+    # download_flood_zones(TEST_BBOX, r"C:\fw\fema_test.geojson", max_pages=2)
 
     # STEP 2: once the test works, comment out step 1 and run this instead.
     # download_flood_zones(NYC_BBOX, r"C:\fw\fema_nyc.geojson")

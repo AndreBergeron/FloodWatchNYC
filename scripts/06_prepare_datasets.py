@@ -212,6 +212,16 @@ def JoinFloodNetData():
     logger.SetupLogging("\tFinished cleaning data and creating new feature class")
     return
 
+def ClipBuildingFootprints():
+    logger.SetupLogging("\tStarting Building Footprint Data Processing")
+    arcpy.env.workspace = GDB
+    sCensusTractsPath = os.path.join(GDB, "Census_Tracts_Joined")
+    sBuildingFootprintPath = os.path.join(GDB, "NY_Structures")
+    sClippedBuildingFootprintPath = os.path.join(GDB, "NY_Structures_Clipped")
+    logger.SetupLogging(f"\t\tNYC building footprints clipping to census tracts: {sClippedBuildingFootprintPath}")
+    arcpy.analysis.PairwiseClip(in_features=sBuildingFootprintPath, clip_features=sCensusTractsPath, out_feature_class=sClippedBuildingFootprintPath)
+    logger.SetupLogging("\tFinished clipping NYC building footprints")
+
 if __name__ == "__main__":
     ProcessCensusData()
     MosaicElevationData()

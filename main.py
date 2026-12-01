@@ -74,6 +74,7 @@ def InitiateProcess():
         census_module = import_module("scripts.04_download_census")
         prepare_datasets_module = import_module("scripts.06_prepare_datasets")
         nycem_module = import_module("scripts.03_download_nycem")
+        fema_module = import_module("scripts.01_download_fema")
         flood_analysis_module = import_module("analysis.FloodNetAnalysis")
         listAvailableSourceFiles = []
         for root, _, files in os.walk(DATAPATH):
@@ -103,8 +104,10 @@ def InitiateProcess():
         prepare_datasets_module.ProcessEvacuationZones()
         prepare_datasets_module.ProcessFloodHazardLayer()
         prepare_datasets_module.JoinFloodNetData()
-        flood_analysis_module.Calculate75thPercentileFloodNet()
-        flood_analysis_module.FloodNetSpatialKriging()
+        prepare_datasets_module.ClipBuildingFootprints()
+        # fema_module.DownloadBuildingFootprints()
+        # flood_analysis_module.Calculate75thPercentileFloodNet()
+        # flood_analysis_module.FloodNetSpatialKriging()
         logger.SetupLogging("############### Finished the FloodWatchNYC process ###############")
     except Exception as e:
         logger.SetupLogging(f"\t ERROR: {e}")
