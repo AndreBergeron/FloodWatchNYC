@@ -17,9 +17,9 @@ DATAPATH = os.environ["DATAPATH"]
 GDB = os.environ["GDB"]
 sScriptName = sys.argv[0]
 
-arcpy.env.workspace = os.getcwd()
+arcpy.env.workspace = DATAPATH
 arcpy.env.overwriteOutput = True
-arcpy.env.outputCoordinateSystem = arcpy.SpatialReference(4326)
+arcpy.env.outputCoordinateSystem = arcpy.SpatialReference(2263)
 arcpy.env.outputZFlag = "Disabled"
 
 def ExtractNYCEMData(sFileName, sName, data_url, geometry_type=None):
@@ -28,22 +28,21 @@ def ExtractNYCEMData(sFileName, sName, data_url, geometry_type=None):
     """
     try:
         logger.SetupLogging(f"\tStarting NYCEM data processing for {sName}.")
-        output_path = os.path.join(GDB, sName)
+        sOutputPath = os.path.join(GDB, sName)
         file_extension = os.path.splitext(sFileName)[1].lower()
         if file_extension not in (".geojson", ".csv"):
             raise ValueError(f"Unsupported NYCEM source file type: {sFileName}")
-
         source_exists = os.path.isfile(sFileName)
-        dataset_exists = arcpy.Exists(output_path)
+        dataset_exists = arcpy.Exists(sOutputPath)
         if source_exists and dataset_exists:
             logger.SetupLogging(f"\t\tEverything is already present for {sName}; skipping.")
-            return output_path
+            return sOutputPath
         if not source_exists:
             if not data_url:
                 raise ValueError(f"No download URL configured for {sFileName}")
-            source_directory = os.path.dirname(os.path.abspath(sFileName))
-            if not os.path.isdir(source_directory):
-                raise FileNotFoundError(f"Existing NYCEM source directory not found: {source_directory}")
+            sSourceDirectory = os.path.dirname(os.path.abspath(sFileName))
+            if not os.path.isdir(sSourceDirectory):
+                raise FileNotFoundError(f"Existing NYCEM source directory not found: {sSourceDirectory}")
             response = requests.get(data_url, timeout=60)
             response.raise_for_status()
             if file_extension == ".csv":
@@ -59,13 +58,13 @@ def ExtractNYCEMData(sFileName, sName, data_url, geometry_type=None):
             else:
                 if geometry_type not in ("POINT", "MULTIPOINT", "POLYLINE", "POLYGON"):
                     raise ValueError(f"Unsupported or missing geometry type for {sFileName}: {geometry_type}")
-                arcpy.conversion.JSONToFeatures(sFileName, output_path, geometry_type)
-                arcpy.management.MakeFeatureLayer(output_path, sName)
-            logger.SetupLogging(f"\t\tOutput geodatabase dataset created: {output_path}")
-        return output_path
+                arcpy.conversion.JSONToFeatures(sFileName, sOutputPath, geometry_type)
+                arcpy.management.MakeFeatureLayer(sOutputPath, sName)
+            logger.SetupLogging(f"\t\tOutput geodatabase dataset created: {sOutputPath}")
+        return sOutputPath
     except Exception as e:
         logger.SetupLogging(f"\t ERROR: {e}")
         raise
 
-# if __name__ == "__main__":
-    # ExtractNYCEMData(sGeojsonPath, sOutputFeatureClasspath, sCsvDataPath, sOutputTablePath)
+if __name__ == "__main__":
+    ExtractNYCEMData("FloodNetMetadata.geojson", "FloodNetMetadata", "https://data.cityofnewyork.us/resource/kb2e-tjy3.geojson", "POINT")
