@@ -20,97 +20,126 @@ DATAPATH = os.environ["DATAPATH"]
 GDB = os.environ["GDB"]
 sScriptName = sys.argv[0]
 
-def Calculate75thPercentileFloodNet():
+def CalculateFloodNetSensorStatistics():
     """
-    Calculate 75th percentile flood depth values per sensor
+    Calculate flood depth statistics per FloodNet sensor (event count, mean,
+    50th, 75th and 90th percentile maximum depth) and write them to the
+    FloodNet_Sensor_Statistics point feature class in EPSG:2263.
+
+    Sensors with no recorded flood events get Event_Count = 0 and null depth
+    statistics, so they can be excluded from kriging.
     """
+    prev_ws = arcpy.env.workspace
     try:
-        logger.SetupLogging("\tBeginning percentile calculation")
+        logger.SetupLogging("\tBeginning FloodNet sensor statistics")
         arcpy.env.workspace = GDB
+        def NormalizeId(value):
+            return str(value).strip().lower()
+
         sFloodNetDataPath = os.path.join(GDB, "FloodNetDataCleaned")
-        listFields = ["FloodNet_Street_Flooding_Events_Sensor_ID", "FloodNet_Street_Flooding_Events_Maximum_Flood_Depth__inches_"]
+        listFields = ["FloodNet_Street_Flooding_Events_Sensor_ID",
+                      "FloodNet_Street_Flooding_Events_Maximum_Flood_Depth__inches_"]
         dictSensorDepths = defaultdict(list)
-        logger.SetupLogging("\t\tCreating 75th percentile field")
+        iSkipped = 0
+
+        logger.SetupLogging("\t\tReading flood event depths")
         with arcpy.da.SearchCursor(sFloodNetDataPath, listFields) as cursor:
             for sensor_id, depth in cursor:
-                if sensor_id is not None and depth is not None:
-                    try:
-                        depth = float(depth)
-                        if np.isfinite(depth):
-                            dictSensorDepths[sensor_id].append(depth)
-                    except (ValueError, TypeError):
-                        continue
-        # Calculate the 75th percentile for each sensor
-        logger.SetupLogging("Calculating Statistics per sensor")
+                if sensor_id is None or depth is None:
+                    iSkipped += 1
+                    continue
+                try:
+                    depth = float(depth)
+                except (ValueError, TypeError):
+                    iSkipped += 1
+                    continue
+                if np.isfinite(depth):
+                    dictSensorDepths[NormalizeId(sensor_id)].append(depth)
+                else:
+                    iSkipped += 1
+        logger.SetupLogging(f"\t\tSensors with events: {len(dictSensorDepths)}, rows skipped: {iSkipped}")
+
+        # 2. Calculate statistics per sensor
+        logger.SetupLogging("\t\tCalculating statistics per sensor")
         dictSensorStatistics = {}
-        for sensor_id, depths in dictSensorDepths.items():
-            dictSensorStatistics[sensor_id] = {
-                "Event_Count": len(depths),
-                "Mean_Depth": np.mean(depths),
-                "P50_Depth": np.percentile(depths, 50),
-                "P75_Depth": np.percentile(depths, 75),
-                "P90_Depth": np.percentile(depths, 90)
-            }
-        # Update the joined feature class
+        for sKey, listDepths in dictSensorDepths.items():
+            arrDepths = np.array(listDepths)
+            dictSensorStatistics[sKey] = [
+                len(arrDepths),
+                float(round(np.median(arrDepths), 2)),
+                float(round(np.percentile(arrDepths, 50), 2)),
+                float(round(np.percentile(arrDepths, 75), 2)),
+                float(round(np.percentile(arrDepths, 90), 2)),
+            ]
+
+        # 3. Create the sensor point layer (once) and make sure it's in 2263
         sSensorStatsPath = os.path.join(GDB, "FloodNet_Sensor_Statistics")
         sTempProjectionPath = os.path.join(GDB, "FloodNet_Sensor_Statistics_Temp")
-        logger.SetupLogging("\t\tCreating new table and adding fields")
         if not arcpy.Exists(sSensorStatsPath):
+            logger.SetupLogging("\t\tCreating sensor statistics feature class from metadata")
             arcpy.management.CopyFeatures(os.path.join(GDB, "FloodNetMetadata"), sSensorStatsPath)
-        logger.SetupLogging("\t\tProjecting sensor statistics feature class")
-        if arcpy.Exists(sTempProjectionPath):
-            arcpy.management.Delete(sTempProjectionPath)
-        arcpy.management.Project(
-            in_dataset=sSensorStatsPath,
-            out_dataset=sTempProjectionPath,
-            out_coor_system=arcpy.SpatialReference(2263)
-        )
-        arcpy.management.Delete(sSensorStatsPath)
-        arcpy.management.Rename(sTempProjectionPath, sSensorStatsPath)
+
+        if arcpy.Describe(sSensorStatsPath).spatialReference.factoryCode != 2263:
+            logger.SetupLogging("\t\tProjecting sensor statistics feature class to 2263")
+            if arcpy.Exists(sTempProjectionPath):
+                arcpy.management.Delete(sTempProjectionPath)
+            arcpy.management.Project(sSensorStatsPath, sTempProjectionPath,
+                                     arcpy.SpatialReference(2263))
+            arcpy.management.Delete(sSensorStatsPath)
+            arcpy.management.Rename(sTempProjectionPath, sSensorStatsPath)
+
+        # 4. Add statistic fields if missing
         dictFields = {
             "Event_Count": "LONG",
-            "Mean_Depth": "DOUBLE",
+            "Median_Depth": "DOUBLE",
             "P50_Depth": "DOUBLE",
             "P75_Depth": "DOUBLE",
-            "P90_Depth": "DOUBLE"
+            "P90_Depth": "DOUBLE",
         }
-        setExistingFields = {field.name for field in arcpy.ListFields(sSensorStatsPath)}
+        setExistingFields = {f.name for f in arcpy.ListFields(sSensorStatsPath)}
         for sFieldName, sFieldType in dictFields.items():
             if sFieldName not in setExistingFields:
                 arcpy.management.AddField(sSensorStatsPath, sFieldName, sFieldType)
-        logger.SetupLogging("\t\tPopulating field with statistics values")
-        listUpdateFields = [
-            "sensor_id",
-            "Event_Count",
-            "Mean_Depth",
-            "P50_Depth",
-            "P75_Depth",
-            "P90_Depth"
-        ]
+
+        # 5. Write statistics; sensors without events get 0 events and null depths
+        logger.SetupLogging("\t\tPopulating statistics fields")
+        listUpdateFields = ["sensor_id"] + list(dictFields)
+        iMatched, iUnmatched = 0, 0
         with arcpy.da.UpdateCursor(sSensorStatsPath, listUpdateFields) as cursor:
             for row in cursor:
-                sensor_id = row[0]
-                if sensor_id in dictSensorStatistics:
-                    stats = dictSensorStatistics[sensor_id]
-                    row[1] = stats["Event_Count"]
-                    row[2] = stats["Mean_Depth"]
-                    row[3] = stats["P50_Depth"]
-                    row[4] = stats["P75_Depth"]
-                    row[5] = stats["P90_Depth"]
-                    cursor.updateRow(row)
-        logger.SetupLogging("\t\tSensor statistics completed!")
+                listStats = dictSensorStatistics.get(NormalizeId(row[0]))
+                if listStats:
+                    row[1:] = listStats
+                    iMatched += 1
+                else:
+                    row[1:] = [0, None, None, None, None]
+                    iUnmatched += 1
+                cursor.updateRow(row)
+
+        logger.SetupLogging(f"\t\tSensors matched: {iMatched}, without events: {iUnmatched}, "
+                    f"stat keys: {len(dictSensorStatistics)}")
+        if iMatched < len(dictSensorStatistics):
+            logger.SetupLogging(f"\t\t{len(dictSensorStatistics) - iMatched} sensors with events "
+                           f"did not match any sensor_id in the metadata; check the ID fields")
+        logger.SetupLogging("\tSensor statistics completed")
+
     except Exception as e:
-        logger.SetupLogging(f"\t ERROR: {e}")
+        logger.SetupLogging(f"\tERROR in CalculateFloodNetSensorStatistics: {e}")
         raise
-    return None
+    finally:
+        arcpy.env.workspace = prev_ws
 
 def FloodNetSpatialKriging():
     sFloodDataStatisticsPath = os.path.join(GDB, "FloodNet_Sensor_Statistics")
+    sTractsPath = os.path.join(GDB, "Census_Tracts")
     sOutputKrigingPath = os.path.join(GDB, "kriging_output")
     if arcpy.Describe(sFloodDataStatisticsPath).spatialReference.factoryCode != 2263:
         raise ValueError("FloodNet sensor statistics must be projected to WKID 2263 before kriging.")
-    with arcpy.EnvManager(outputCoordinateSystem=arcpy.SpatialReference(2263), overwriteOutput=True):
+    arcpy.CheckOutExtension("Spatial")
+    with arcpy.EnvManager(outputCoordinateSystem=arcpy.SpatialReference(2263),
+                          overwriteOutput=True,
+                          mask=sTractsPath,
+                          extent=sTractsPath):
         kModelOrdinary = arcpy.sa.KrigingModelOrdinary("SPHERICAL")
-        sOutKriging = arcpy.sa.Kriging(sFloodDataStatisticsPath, "P75_Depth", kModelOrdinary, 100)
-        sOutKriging.save(sOutputKrigingPath)
-    return None
+        outKriging = arcpy.sa.Kriging(sFloodDataStatisticsPath, "Median_Depth", kModelOrdinary, 100)
+        outKriging.save(sOutputKrigingPath)

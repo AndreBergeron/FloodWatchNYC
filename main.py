@@ -58,6 +58,7 @@ def InitiateProcess():
         census_module = import_module("scripts.04_download_census")
         prepare_datasets_module = import_module("scripts.05_prepare_datasets")
         # flood_analysis_module = import_module("scripts.06_run_flood_analysis")
+        floodnet_analysis_module = import_module("analysis.FloodNetAnalysis")
         fema_module.DownloadBuildingFootprints()
         # usgs_module.download_usgs_dem()
         listAvailableSourceFiles = []
@@ -92,6 +93,10 @@ def InitiateProcess():
         prepare_datasets_module.JoinFloodNetData()
         prepare_datasets_module.ClipBuildingFootprints()
         prepare_datasets_module.CheckLayerProjection()
+
+        # Analysis
+        floodnet_analysis_module.CalculateFloodNetSensorStatistics()
+        floodnet_analysis_module.FloodNetSpatialKriging()
 
         logger.SetupLogging("############### Finished the FloodWatchNYC process ###############")
     except Exception as e:
