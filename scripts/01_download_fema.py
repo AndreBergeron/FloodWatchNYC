@@ -1,13 +1,7 @@
 import sys
 import os
-import io
-import uuid
 import glob
-import re
 import arcpy
-import pandas as pd
-import numpy as np
-import matplotlib.pyplot as plt
 import requests
 import logger
 from pathlib import Path

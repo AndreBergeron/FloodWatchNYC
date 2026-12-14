@@ -1,13 +1,7 @@
 import sys
 import os
-import uuid
 import glob
-import re
 import arcpy
-import pandas as pd
-import numpy as np
-import matplotlib.pyplot as plt
-from pathlib import Path
 import logger
 
 DATAPATH = os.environ["DATAPATH"]

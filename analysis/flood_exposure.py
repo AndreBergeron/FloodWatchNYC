@@ -1,20 +1,10 @@
 import sys
 import os
-import uuid
 import glob
-import re
 import arcpy
-import pandas as pd
-import numpy as np
-import matplotlib.pyplot as plt
-import sqlite3
-import requests
 from arcpy import env
 from arcpy.sa import *
-from pathlib import Path
 import logger
-from importlib import import_module
-from collections import defaultdict
 
 DATAPATH = os.environ["DATAPATH"]
 GDB = os.environ["GDB"]
@@ -52,24 +42,20 @@ def ImportStormwaterLayers():
         if not listSourceGDBs:
             raise FileNotFoundError(f"No .gdb found under {os.path.join(DATAPATH, 'nycem')}")
         logger.info(f"\t\tSearching {len(listSourceGDBs)} geodatabases for stormwater layers")
-
         for sTag in ["1_77", "2_13"]:
             listMatches = []
             for sSourceGDB in listSourceGDBs:
                 arcpy.env.workspace = sSourceGDB
                 for sFC in arcpy.ListFeatureClasses(f"*Stormwater*{sTag}*Current*"):
                     listMatches.append(os.path.join(sSourceGDB, sFC))
-
             if len(listMatches) != 1:
                 raise ValueError(f"{sTag}: expected 1 match across source GDBs, found {listMatches}")
-
             sSourcePath = listMatches[0]
             sStormFC = os.path.basename(sSourcePath)
             sOutFC = os.path.join(GDB, sStormFC)
             if arcpy.Exists(sOutFC):
                 logger.info(f"\t\t{sTag}: {sStormFC} already in project GDB; skipping")
                 continue
-
             arcpy.conversion.ExportFeatures(sSourcePath, sOutFC)
             logger.info(f"\t\t{sTag}: imported {sSourcePath} -> {sOutFC}")
 
