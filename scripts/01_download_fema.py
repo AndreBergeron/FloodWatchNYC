@@ -42,7 +42,7 @@ def DownloadBuildingFootprints():
                         f.write(chunk)
             sTempPath.rename(sZipPath)
         else:
-            logger.SetupLogging(f"Using cached {sZipPath}")
+            logger.info(f"Using cached {sZipPath}")
         if not zipfile.is_zipfile(sZipPath):
             sZipPath.unlink()
             raise ValueError(f"{sZipPath} is corrupt; deleted it, re-run to download again")
@@ -56,13 +56,13 @@ def DownloadBuildingFootprints():
         for fc in arcpy.ListFeatureClasses():
             out_fc = os.path.join(GDB, fc)
             if arcpy.Exists(out_fc):
-                logger.SetupLogging(f"{out_fc} already exists, skipping")
+                logger.info(f"{out_fc} already exists, skipping")
                 continue
             arcpy.conversion.ExportFeatures(fc, out_fc)
-            logger.SetupLogging(f"Copied {fc} -> {out_fc}")
+            logger.info(f"Copied {fc} -> {out_fc}")
         return sExtractDir
     except Exception as e:
-        logger.SetupLogging(f"Building footprint import failed: {e}")
+        logger.error(f"Building footprint import failed: {e}")
         raise
     finally:
         arcpy.env.workspace = prev_ws

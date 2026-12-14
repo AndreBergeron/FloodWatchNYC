@@ -32,7 +32,7 @@ def download_file(url, dest, timeout=300):
         r.raise_for_status()
         expected = int(r.headers.get("Content-Length", 0))
         if dest.exists() and expected and dest.stat().st_size == expected:
-            logger.SetupLogging(f"Skipping (already complete): {dest.name}")
+            logger.info(f"Skipping (already complete): {dest.name}")
             return dest
 
         with open(dest, "wb") as f:
@@ -41,7 +41,7 @@ def download_file(url, dest, timeout=300):
     size = dest.stat().st_size
     if expected and size != expected:
         raise RuntimeError(f"{dest.name}: got {size} bytes, expected {expected}")
-    logger.SetupLogging(f"Downloaded {dest.name} ({size / 1e6:.1f} MB)")
+    logger.info(f"Downloaded {dest.name} ({size / 1e6:.1f} MB)")
     return dest
 
 def download_usgs_dem():

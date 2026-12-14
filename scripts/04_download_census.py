@@ -29,7 +29,7 @@ def DownloadCensusData():
     Downloads census data from the US Census Bureau API and saves it to a specified directory.
     """
     try:
-        logger.SetupLogging("\tStarting census data download process.")
+        logger.info("\tStarting census data download process.")
         url = "https://api.census.gov/data/2024/acs/acs5"
         listCounties = ["005", "047", "061", "081", "085"]
         listAcsVariables = [
@@ -93,12 +93,12 @@ def DownloadCensusData():
 
         df["GEOID"] = df["state"] + df["county"] + df["tract"]
         counties = df["county"].value_counts()
-        logger.SetupLogging(f"\t\tDownloaded census data for counties: {', '.join(counties.index)} with counts: {', '.join(map(str, counties.values))}")
+        logger.info(f"\t\tDownloaded census data for counties: {', '.join(counties.index)} with counts: {', '.join(map(str, counties.values))}")
         output_path = os.path.join(CENSUS_DATA_PATH, "census_data.csv")
         df.to_csv(output_path, index=False)
-        logger.SetupLogging(f"\t\tCensus data downloaded and saved to {output_path}")
+        logger.info(f"\t\tCensus data downloaded and saved to {output_path}")
     except Exception as e:
-        logger.SetupLogging(f"Error downloading census data: {e}")
+        logger.error(f"Error downloading census data: {e}")
         raise
 
 def DownloadCensusTractsGeojsonFile():
@@ -106,15 +106,15 @@ def DownloadCensusTractsGeojsonFile():
     Downloads the census tracts GeoJSON file from the US Census Bureau and saves it to a specified directory.
     """
     try:
-        logger.SetupLogging("\tStarting census tracts GeoJSON download process.")
+        logger.info("\tStarting census tracts GeoJSON download process.")
         url = "https://www2.census.gov/geo/tiger/TIGER2024/TRACT/tl_2024_36_tract.zip"
         response = requests.get(url)
         response.raise_for_status()  # Raise an error for bad responses
         with zipfile.ZipFile(io.BytesIO(response.content)) as z:
             z.extractall(CENSUS_DATA_PATH)
-        logger.SetupLogging(f"\t\tCensus tracts GeoJSON downloaded and extracted to {CENSUS_DATA_PATH}")
+        logger.info(f"\t\tCensus tracts GeoJSON downloaded and extracted to {CENSUS_DATA_PATH}")
     except Exception as e:
-        logger.SetupLogging(f"Error downloading census tracts GeoJSON: {e}")
+        logger.error(f"Error downloading census tracts GeoJSON: {e}")
         raise
 
 if __name__ == "__main__":

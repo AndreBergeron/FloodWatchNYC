@@ -27,7 +27,7 @@ def ExtractNYCEMData(sFileName, sName, data_url, geometry_type=None):
     Downloads a missing NYCEM source file and creates its geodatabase dataset if needed.
     """
     try:
-        logger.SetupLogging(f"\tStarting NYCEM data processing for {sName}.")
+        logger.info(f"\tStarting NYCEM data processing for {sName}.")
         sOutputPath = os.path.join(GDB, sName)
         file_extension = os.path.splitext(sFileName)[1].lower()
         if file_extension not in (".geojson", ".csv"):
@@ -35,7 +35,7 @@ def ExtractNYCEMData(sFileName, sName, data_url, geometry_type=None):
         source_exists = os.path.isfile(sFileName)
         dataset_exists = arcpy.Exists(sOutputPath)
         if source_exists and dataset_exists:
-            logger.SetupLogging(f"\t\tEverything is already present for {sName}; skipping.")
+            logger.info(f"\t\tEverything is already present for {sName}; skipping.")
             return sOutputPath
         if not source_exists:
             if not data_url:
@@ -51,7 +51,7 @@ def ExtractNYCEMData(sFileName, sName, data_url, geometry_type=None):
             else:
                 with open(sFileName, "w", encoding="utf-8") as output_file:
                     json.dump(response.json(), output_file, indent=4)
-            logger.SetupLogging(f"\t\tNYCEM source downloaded to {sFileName}.")
+            logger.info(f"\t\tNYCEM source downloaded to {sFileName}.")
         if not dataset_exists:
             if file_extension == ".csv":
                 arcpy.conversion.TableToTable(sFileName, GDB, sName)
@@ -60,10 +60,10 @@ def ExtractNYCEMData(sFileName, sName, data_url, geometry_type=None):
                     raise ValueError(f"Unsupported or missing geometry type for {sFileName}: {geometry_type}")
                 arcpy.conversion.JSONToFeatures(sFileName, sOutputPath, geometry_type)
                 arcpy.management.MakeFeatureLayer(sOutputPath, sName)
-            logger.SetupLogging(f"\t\tOutput geodatabase dataset created: {sOutputPath}")
+            logger.info(f"\t\tOutput geodatabase dataset created: {sOutputPath}")
         return sOutputPath
     except Exception as e:
-        logger.SetupLogging(f"\t ERROR: {e}")
+        logger.error(f"\t ERROR: {e}")
         raise
 
 if __name__ == "__main__":

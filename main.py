@@ -51,7 +51,7 @@ def InitiateProcess():
     Ensures NYCEM source files and their geodatabase datasets are present.
     """
     try: 
-        logger.SetupLogging("""############### Starting the FloodWatchNYC process ###############\n""")
+        logger.info("""############### Starting the FloodWatchNYC process ###############\n""")
         fema_module = import_module("scripts.01_download_fema")
         usgs_module = import_module("scripts.02_download_usgs")
         nycem_module = import_module("scripts.03_download_nycem")
@@ -59,6 +59,7 @@ def InitiateProcess():
         prepare_datasets_module = import_module("scripts.05_prepare_datasets")
         # flood_analysis_module = import_module("scripts.06_run_flood_analysis")
         floodnet_analysis_module = import_module("analysis.FloodNetAnalysis")
+        flood_exposure_module = import_module("analysis.flood_exposure")
         fema_module.DownloadBuildingFootprints()
         # usgs_module.download_usgs_dem()
         listAvailableSourceFiles = []
@@ -74,15 +75,15 @@ def InitiateProcess():
             source_exists = os.path.isfile(sFilePath)
             dataset_exists = arcpy.Exists(sGDBDatasetPath)
             if source_exists and dataset_exists:
-                logger.SetupLogging(f"\t\t{dataset_name}: source file and geodatabase dataset already exist; skipping.")
+                logger.info(f"\t\t{dataset_name}: source file and geodatabase dataset already exist; skipping.")
                 continue
-            logger.SetupLogging(f"\t\t{dataset_name}: "f"source file {'exists' if source_exists else 'is missing'}; "f"geodatabase dataset {'exists' if dataset_exists else 'is missing'}.")
+            logger.info(f"\t\t{dataset_name}: "f"source file {'exists' if source_exists else 'is missing'}; "f"geodatabase dataset {'exists' if dataset_exists else 'is missing'}.")
             nycem_module.ExtractNYCEMData(sFilePath, dataset_name, dictDataAPISources[file_name], geometry_type,)
             if not os.path.isfile(sFilePath):
                 raise FileNotFoundError(f"NYCEM source file was not created: {sFilePath}")
             if not arcpy.Exists(sGDBDatasetPath):
                 raise RuntimeError(f"NYCEM geodatabase dataset was not created: {sGDBDatasetPath}")
-        logger.SetupLogging("All NYCEM source files and geodatabase datasets are present.")
+        logger.info("All NYCEM source files and geodatabase datasets are present.")
         census_module.DownloadCensusData()
 
         # Prepare datasets for analysis
@@ -98,9 +99,12 @@ def InitiateProcess():
         floodnet_analysis_module.CalculateFloodNetSensorStatistics()
         floodnet_analysis_module.FloodNetSpatialKriging()
 
-        logger.SetupLogging("############### Finished the FloodWatchNYC process ###############")
+        flood_exposure_module.DissolveFEMAFloodZones()
+        flood_exposure_module.ImportStormwaterLayers()
+        flood_exposure_module.DetectStormwaterFloodingOutsideFEMA()
+        logger.info("############### Finished the FloodWatchNYC process ###############")
     except Exception as e:
-        logger.SetupLogging(f"\t ERROR: {e}")
+        logger.error(f"\t ERROR: {e}")
         raise
     return
 
