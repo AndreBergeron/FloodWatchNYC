@@ -100,3 +100,45 @@ def DetectStormwaterFloodingOutsideFEMA():
         raise
     finally:
         arcpy.env.workspace = prev_ws
+
+def CalculateExposedPopulation():
+    """
+    Calculates the population exposed to flooding by intersecting FEMA flood zones
+    """
+    try:
+        arcpy.env.workspace = GDB
+        sTractsPath = os.path.join(GDB, "Census_Tracts_Joined")
+        for i in ["1_77", "2_13"]:
+            sStormFC = os.path.join(GDB, f"Storm_Outside_FEMA_{i}")
+            sOutFC = os.path.join(GDB, f"Tract_Exposure_{i}")
+            logger.info(f"\t\tRunning Tabulate Intersection tool to calculate flood area for tracts outside of FEMA zones for {i}")
+            arcpy.analysis.TabulateIntersection(sTractsPath, "GEOID_TEXT", sStormFC, sOutFC)
+            dictTracts = {row[0]: row[1] for row in arcpy.da.SearchCursor(sOutFC, ["GEOID_TEXT", "PERCENTAGE"])}
+            if f"Population_Exposure_{i}" not in [f.name for f in arcpy.ListFields(sTractsPath)]:
+                arcpy.management.AddField(sTractsPath, f"Population_Exposure_{i}", "DOUBLE")
+            if f"Percent_Flooded_{i}" not in [f.name for f in arcpy.ListFields(sTractsPath)]:
+                arcpy.management.AddField(sTractsPath, f"Percent_Flooded_{i}", "DOUBLE")
+            nCountRowsRead = 0
+            nTotalExposedPopulation = 0
+            nMatched = 0
+            with arcpy.da.UpdateCursor(sTractsPath, ["GEOID_TEXT", "Total_Estimated_Population", f"Population_Exposure_{i}", f"Percent_Flooded_{i}"]) as cursor:
+                for row in cursor:
+                    geoid = row[0]
+                    if geoid in dictTracts:
+                        nMatched += 1
+                    total_pop = row[1] or 0
+                    percent_flooded = dictTracts.get(geoid, 0)
+                    exposed_pop = total_pop * (percent_flooded / 100)
+                    row[2] = exposed_pop
+                    row[3] = percent_flooded
+                    cursor.updateRow(row)
+                    nCountRowsRead += 1
+                    nTotalExposedPopulation += exposed_pop
+            logger.info(f"\t\t{i}: Total rows read: {nCountRowsRead}, Matched rows: {nMatched} of {len(dictTracts)}, Total exposed population calculated: {nTotalExposedPopulation}")
+            # arcpy.Delete(cursors=[cursor])
+
+    except Exception as e:
+        logger.error(f"\tERROR in CalculateExposedPopulation: {e}")
+        raise
+    
+

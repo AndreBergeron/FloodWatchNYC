@@ -94,7 +94,7 @@ def InitiateProcess():
         flood_exposure_module.DissolveFEMAFloodZones()
         flood_exposure_module.ImportStormwaterLayers()
         flood_exposure_module.DetectStormwaterFloodingOutsideFEMA()
-        logger.info("############### Finished the FloodWatchNYC process ###############")
+        logger.info("\n############### Finished the FloodWatchNYC process ###############")
     except Exception as e:
         logger.error(f"\t ERROR: {e}")
         raise

@@ -1,17 +1,10 @@
 import sys
 import os
-import uuid
-import glob
 import re
 import arcpy
-import pandas as pd
 import numpy as np
-import matplotlib.pyplot as plt
-import sqlite3
-import requests
 from arcpy import env
 from arcpy.sa import *
-from pathlib import Path
 import logger
 from importlib import import_module
 from collections import defaultdict
